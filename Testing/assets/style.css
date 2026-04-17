@@ -1,0 +1,27 @@
+/* Adjust the spacing between buttons */
+button {
+    margin: 5px 10px; /* Add space around buttons */
+}
+
+
+
+
+/* Style for buttons */
+button {
+    border: none;
+    color: white;
+    background-color: rgb(184, 41, 41);
+    padding: 10px 20px; /* Make buttons larger */
+    text-align: center;
+    text-decoration: none;
+    display: inline-block;
+    font-size: 16px;
+    margin: 4px 2px;
+    transition-duration: 0.4s;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #0f2858;
+    color: rgb(255, 255, 255);
+}
