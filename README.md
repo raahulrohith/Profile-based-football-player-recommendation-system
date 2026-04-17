@@ -154,3 +154,6 @@ Questions? Open an issue on GitHub.
 ---
 
 **PulseScore™** is a proprietary similarity metric combining normalized metric deltas and cosine similarity.
+
+# Profile-based-football-player-recommendation-system
+Profile-based football player recommendation system with PulseScore similarity analysis. Find comparable players by position, league, and playing profile.
