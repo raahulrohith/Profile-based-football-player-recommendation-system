@@ -73,26 +73,4 @@ player-profile-match/
 
 ---
 
-## Development
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing, and contribution guidelines.
-
----
-
-## Known Limitations
-
-- Player photos use initials (no image CDN integrated yet)
-- Some filters (playing style, contract status) are UI-only
-- See [docs/MISSING_DATA.md](docs/MISSING_DATA.md) for full roadmap
-
----
-
-## License
-
-MIT — See [LICENSE](LICENSE)
-
----
-
-**Questions?** Open an issue or reach out.
-
 **Built by** Raahul Rohith
