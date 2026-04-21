@@ -1,4 +1,5 @@
 import type { AppBootstrap, BenchmarkResult, CriteriaResult } from "../types/app";
+import type { FilterState } from "../ui/FilterPanel";
 
 const API_BASE_URL = "http://127.0.0.1:8000/api";
 
@@ -19,8 +20,18 @@ export function searchBenchmarkPlayer(playerName: string): Promise<BenchmarkResu
   return fetchJson<BenchmarkResult>(`/benchmark?player=${encodeURIComponent(playerName)}`);
 }
 
-export function searchByCriteria(profile: string, age: number, teams: string[]): Promise<CriteriaResult> {
+export function searchByCriteria(
+  profile: string,
+  age: number,
+  teams: string[],
+  leagues: FilterState["leagues"] = [],
+  playingStyles: FilterState["playingStyles"] = [],
+  contractStatus: FilterState["contractStatus"] = [],
+): Promise<CriteriaResult> {
   const params = new URLSearchParams({ profile, age: String(age) });
   teams.forEach((team) => params.append("team", team));
+  leagues.forEach((league) => params.append("league", league));
+  playingStyles.forEach((style) => params.append("playingStyle", style));
+  contractStatus.forEach((status) => params.append("contractStatus", status));
   return fetchJson<CriteriaResult>(`/criteria?${params.toString()}`);
 }

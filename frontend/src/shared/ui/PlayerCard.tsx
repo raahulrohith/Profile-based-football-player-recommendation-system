@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { fullNationName } from "../utils/nationNames";
+import { displayName, fullPosition } from "../utils/playerUtils";
 
 interface PlayerCardProps {
   name: string;
@@ -6,6 +8,8 @@ interface PlayerCardProps {
   position: string;
   age: number;
   league: string;
+  nation?: string;
+  photoUrl?: string;
   styleTag?: string;
   similarityScore?: number;
   onClick?: () => void;
@@ -14,11 +18,14 @@ interface PlayerCardProps {
 }
 
 export function PlayerCard({
-  name, team, position, age, league, styleTag, similarityScore,
+  name, team, position, age, league, nation, photoUrl, styleTag, similarityScore,
   onClick, onCompare, showCompareButton = true,
 }: PlayerCardProps) {
   const [hovered, setIsHovered] = useState(false);
-  const initials = name.split(" ").map((n) => n[0]).join("").slice(0, 2);
+  const [imgError, setImgError] = useState(false);
+  const dn = displayName(name);
+  const initials = dn.split(" ").map((n) => n[0]).join("").slice(0, 2);
+  const showPhoto = !!photoUrl && !imgError;
 
   return (
     <div
@@ -29,11 +36,19 @@ export function PlayerCard({
     >
       {/* Image section */}
       <div className="relative h-[160px] bg-gradient-to-br from-pp-hover via-pp-card to-pp-base">
+        {showPhoto ? (
+          <img
+            src={photoUrl}
+            alt={dn}
+            onError={() => setImgError(true)}
+            className="absolute inset-0 w-full h-full object-cover object-top"
+          />
+        ) : null}
         <div className="absolute inset-0 bg-gradient-to-t from-pp-card via-pp-card/50 to-transparent" />
 
         {/* Position tag */}
         <div className="absolute top-3 left-3 px-2 py-1 bg-pp-accent/20 border border-pp-accent rounded text-xs font-semibold text-pp-accent">
-          {position}
+          {fullPosition(position)}
         </div>
 
         {/* Team badge */}
@@ -52,18 +67,23 @@ export function PlayerCard({
           </div>
         )}
 
-        {/* Initials */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="text-6xl font-bold text-pp-text-tertiary/20">{initials}</div>
-        </div>
+        {/* Initials fallback */}
+        {!showPhoto && (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="text-6xl font-bold text-pp-text-tertiary/20">{initials}</div>
+          </div>
+        )}
       </div>
 
       {/* Content section */}
       <div className="relative h-[120px] p-3 flex flex-col">
-        <h3 className="text-[15px] font-semibold text-pp-text-primary truncate">{name}</h3>
-        <p className="text-[13px] text-pp-text-tertiary truncate mt-0.5">{team}</p>
+        <h3 className="text-[15px] font-semibold text-pp-text-primary truncate">{dn}</h3>
+        <div className="flex items-center gap-1.5 mt-0.5">
+          <p className="text-[13px] text-pp-text-tertiary truncate">{team}</p>
+          {nation && <span className="text-[11px] text-pp-accent">• {fullNationName(nation)}</span>}
+        </div>
         <div className="text-xs text-pp-text-tertiary mt-1.5">
-          {age} yrs | {position} | {league.split(" ")[0]}
+          {age} yrs | {fullPosition(position)} | {league.split(" ")[0]}
         </div>
         {styleTag && (
           <div className="mt-auto">

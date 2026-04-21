@@ -4,6 +4,8 @@ import { searchBenchmarkPlayer } from "../../shared/api/mockApi";
 import type { AppBootstrap, BenchmarkResult, ComparisonMetric } from "../../shared/types/app";
 import { BenchmarkPanel } from "../../shared/ui/BenchmarkPanel";
 import { ComparisonModal } from "../../shared/ui/ComparisonModal";
+import { PlayerDetailModal } from "../../shared/ui/PlayerDetailModal";
+import { fullNationName } from "../../shared/utils/nationNames";
 
 interface BenchmarkPageProps {
   bootstrap: AppBootstrap;
@@ -26,7 +28,7 @@ function displayName(raw: string) {
   return raw.replace(/ in .*$/, "").trim();
 }
 
-const SCORES = [95, 91, 88, 85, 82, 79, 77, 74, 72, 70];
+const SCORE_FALLBACKS = [95, 91, 88, 85, 82, 79, 77, 74, 72, 70];
 const SESSION_ID = "0X" + Math.floor(Math.random() * 0xffffff).toString(16).toUpperCase().padStart(6, "0");
 
 // ── Search input used in the hero empty state ──────────────────────────────────
@@ -140,30 +142,38 @@ function CompactSearch({
 
 // ── Single result row ─────────────────────────────────────────────────────────
 function ResultRow({
-  name, team, position, age, league, profile, score, onClick,
+  name, team, position, age, league, nation, profile, score, photoUrl, onClick, onView,
 }: {
   name: string; team: string; position: string; age: number;
-  league: string; profile: string; score: number; onClick: () => void;
+  league: string; nation?: string; profile: string; score: number;
+  photoUrl?: string; onClick: () => void; onView: () => void;
 }) {
-  const initials = name.split(" ").map((n) => n[0]).join("").slice(0, 2);
+  const dn = name.replace(/ in .*$/, "").trim();
+  const initials = dn.split(" ").map((n) => n[0]).join("").slice(0, 2);
+  const [imgError, setImgError] = useState(false);
+  const showPhoto = !!photoUrl && !imgError;
   const scoreColor = score >= 90
     ? "text-pp-success border-pp-success/50 bg-pp-success/10"
     : score >= 80
     ? "text-pp-accent border-pp-accent/50 bg-pp-accent/10"
     : "text-pp-text-secondary border-pp-border bg-pp-hover";
+  const nationFull = fullNationName(nation);
 
   return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center gap-4 px-5 py-4 bg-pp-card border border-pp-border rounded-lg hover:border-pp-accent/50 hover:bg-pp-hover transition-all group text-left"
-    >
-      <div className="w-11 h-11 rounded-full bg-pp-hover border border-pp-border flex items-center justify-center flex-shrink-0 group-hover:border-pp-accent/40 transition-colors">
-        <span className="text-xs font-bold text-pp-text-secondary font-mono">{initials}</span>
+    <div className="w-full flex items-center gap-4 px-5 py-4 bg-pp-card border border-pp-border rounded-lg hover:border-pp-accent/50 hover:bg-pp-hover transition-all group">
+      <div className="w-11 h-11 rounded-full bg-pp-hover border border-pp-border flex items-center justify-center flex-shrink-0 group-hover:border-pp-accent/40 transition-colors overflow-hidden">
+        {showPhoto ? (
+          <img src={photoUrl} alt={dn} onError={() => setImgError(true)} className="w-full h-full object-cover object-center" />
+        ) : (
+          <span className="text-xs font-bold text-pp-text-secondary font-mono">{initials}</span>
+        )}
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-semibold text-pp-text-primary truncate">{name}</p>
-        <p className="text-xs text-pp-text-tertiary font-mono mt-0.5">{team} · {age} yrs</p>
-      </div>
+      <button onClick={onClick} className="flex-1 min-w-0 text-left">
+        <p className="text-[15px] font-semibold text-pp-text-primary truncate">{dn}</p>
+        <p className="text-xs text-pp-text-tertiary font-mono mt-0.5">
+          {team}{nationFull ? ` · ${nationFull}` : ""} · {age} yrs
+        </p>
+      </button>
       <div className="hidden md:block w-24 flex-shrink-0">
         <p className="text-[9px] font-semibold uppercase text-pp-text-tertiary tracking-widest font-mono mb-0.5">Position</p>
         <p className="text-sm font-bold text-pp-text-primary font-mono">{position}</p>
@@ -182,7 +192,13 @@ function ResultRow({
           </span>
         </div>
       )}
-    </button>
+      <button
+        onClick={onView}
+        className="flex-shrink-0 px-3 py-1.5 bg-pp-hover border border-pp-border hover:border-pp-accent hover:text-pp-accent rounded text-[10px] font-bold uppercase tracking-wider font-mono text-pp-text-tertiary transition-colors"
+      >
+        View
+      </button>
+    </div>
   );
 }
 
@@ -194,6 +210,7 @@ export function BenchmarkPage({ bootstrap }: BenchmarkPageProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [comparisonIdx, setComparisonIdx] = useState<number | null>(null);
+  const [selectedDetailIdx, setSelectedDetailIdx] = useState<number | "benchmark" | null>(null);
   const [visibleCount, setVisibleCount] = useState(6);
 
   const handleSelect = async (raw: string) => {
@@ -223,11 +240,18 @@ export function BenchmarkPage({ bootstrap }: BenchmarkPageProps) {
     ? metricsToRadar(result.recommendations[0]?.chart.metrics ?? [], true)
     : [];
 
-  const topMetric = result?.recommendations[0]?.chart.metrics[0];
+  const allMetrics = result?.recommendations[0]?.chart.metrics ?? [];
+  const pos = result?.selectedPlayer.position?.toUpperCase() ?? "";
+  const isDefensive = pos === "DF" || pos === "GK";
+  const orderedMetrics = isDefensive
+    ? [...allMetrics.filter(m => !m.label.toLowerCase().includes("goal") && !m.label.toLowerCase().includes("assist")),
+       ...allMetrics.filter(m => m.label.toLowerCase().includes("goal") || m.label.toLowerCase().includes("assist"))]
+    : allMetrics;
+  const topMetric = orderedMetrics[0];
   const stat1 = topMetric
     ? { label: topMetric.label, value: topMetric.reference.toFixed(2).replace(/\.?0+$/, "") }
     : { label: "Position", value: result?.selectedPlayer.position ?? "—" };
-  const topMetric2 = result?.recommendations[0]?.chart.metrics[1];
+  const topMetric2 = orderedMetrics[1];
   const stat2 = topMetric2
     ? { label: topMetric2.label, value: topMetric2.reference.toFixed(2).replace(/\.?0+$/, "") }
     : { label: "Age", value: String(result?.selectedPlayer.age ?? "—") };
@@ -340,13 +364,16 @@ export function BenchmarkPage({ bootstrap }: BenchmarkPageProps) {
                 playerName={result.selectedPlayer.name}
                 team={result.selectedPlayer.team}
                 league={result.selectedPlayer.league}
+                nation={result.selectedPlayer.nation}
                 position={result.selectedPlayer.position}
                 age={result.selectedPlayer.age}
                 profile={result.selectedPlayer.profile}
+                photoUrl={result.selectedPlayer.photoUrl}
                 radarData={benchmarkRadar}
                 stat1={stat1}
                 stat2={stat2}
                 onClear={handleClear}
+                onView={() => setSelectedDetailIdx("benchmark")}
               />
             )}
 
@@ -394,9 +421,12 @@ export function BenchmarkPage({ bootstrap }: BenchmarkPageProps) {
                         position={rec.summary.position}
                         age={rec.summary.age}
                         league={rec.summary.league}
+                        nation={rec.summary.nation}
                         profile={rec.summary.profile}
-                        score={SCORES[idx] ?? 68}
+                        score={rec.similarityScore ?? SCORE_FALLBACKS[idx] ?? 68}
+                        photoUrl={rec.summary.photoUrl}
                         onClick={() => setComparisonIdx(idx)}
+                        onView={() => setSelectedDetailIdx(idx)}
                       />
                     ))}
                   </div>
@@ -433,6 +463,52 @@ export function BenchmarkPage({ bootstrap }: BenchmarkPageProps) {
         </span>
       </div>
 
+      {/* Player detail modal */}
+      {selectedDetailIdx !== null && result && (() => {
+        const isBenchmark = selectedDetailIdx === "benchmark";
+        const sp = result.selectedPlayer;
+        const rec = isBenchmark ? null : result.recommendations[selectedDetailIdx as number];
+        const name = isBenchmark ? sp.name : rec?.summary.name ?? "";
+        const team = isBenchmark ? sp.team : rec?.summary.team ?? "";
+        const league = isBenchmark ? sp.league : rec?.summary.league ?? "";
+        const position = isBenchmark ? sp.position : rec?.summary.position ?? "";
+        const age = isBenchmark ? sp.age : rec?.summary.age ?? 0;
+        const nation = isBenchmark ? sp.nation : rec?.summary.nation;
+        const profile = isBenchmark ? sp.profile : rec?.summary.profile ?? "";
+        const metrics = rec?.chart.metrics ?? result.recommendations[0]?.chart.metrics ?? [];
+        const radarData = metricsToRadar(metrics, isBenchmark);
+        const topStats = metrics.slice(0, 5).map((m: ComparisonMetric) => ({
+          label: m.label,
+          value: (isBenchmark ? m.reference : m.comparison).toFixed(2).replace(/\.?0+$/, ""),
+          comparison: "—",
+          comparisonType: "neutral" as const,
+        }));
+        if (!name) return null;
+        return (
+          <PlayerDetailModal
+            name={name}
+            team={team}
+            league={league}
+            position={position}
+            age={age}
+            nation={nation}
+            profile={profile}
+            photoUrl={isBenchmark ? sp.photoUrl : rec?.summary.photoUrl}
+            clubLogoUrl={isBenchmark ? sp.clubLogoUrl : rec?.summary.clubLogoUrl}
+            radarData={radarData}
+            topStats={topStats}
+            careerHistory={(isBenchmark ? sp.careerHistory : rec?.summary.careerHistory) ?? [
+              { team, startYear: 2021, endYear: null, league },
+            ]}
+            similarPlayers={result.recommendations
+              .filter((r) => r.summary.name !== name)
+              .slice(0, 4)
+              .map((r) => ({ name: r.summary.name, team: r.summary.team, position: r.summary.position, age: r.summary.age, league: r.summary.league, nation: r.summary.nation, styleTag: r.summary.profile, photoUrl: r.summary.photoUrl }))}
+            onClose={() => setSelectedDetailIdx(null)}
+          />
+        );
+      })()}
+
       {/* Comparison modal */}
       {comparisonRec && result && (
         <ComparisonModal
@@ -441,12 +517,16 @@ export function BenchmarkPage({ bootstrap }: BenchmarkPageProps) {
           benchmarkPosition={result.selectedPlayer.position}
           benchmarkAge={result.selectedPlayer.age}
           benchmarkLeague={result.selectedPlayer.league}
+          benchmarkNation={result.selectedPlayer.nation}
+          benchmarkPhotoUrl={result.selectedPlayer.photoUrl}
           benchmarkRadar={metricsToRadar(comparisonRec.chart.metrics, true)}
           selectedName={comparisonRec.summary.name}
           selectedTeam={comparisonRec.summary.team}
           selectedPosition={comparisonRec.summary.position}
           selectedAge={comparisonRec.summary.age}
           selectedLeague={comparisonRec.summary.league}
+          selectedNation={comparisonRec.summary.nation}
+          selectedPhotoUrl={comparisonRec.summary.photoUrl}
           selectedRadar={metricsToRadar(comparisonRec.chart.metrics, false)}
           stats={comparisonRec.chart.metrics.slice(0, 8).map((m) => {
             const diff = m.comparison - m.reference;
@@ -454,12 +534,17 @@ export function BenchmarkPage({ bootstrap }: BenchmarkPageProps) {
               metric: m.label,
               benchmarkValue: m.reference.toFixed(2).replace(/\.?0+$/, ""),
               selectedValue: m.comparison.toFixed(2).replace(/\.?0+$/, ""),
+              positionAverage: m.positionAverage?.toFixed(2).replace(/\.?0+$/, "") || "—",
               difference: `${diff >= 0 ? "+" : ""}${diff.toFixed(2).replace(/\.?0+$/, "")}`,
               diffType: diff > 0.05 ? "positive" : diff < -0.05 ? "negative" : "neutral",
             };
           })}
+          benchmarkProfile={result.selectedPlayer.profile}
+          selectedProfile={comparisonRec.summary.profile}
           onClose={() => setComparisonIdx(null)}
           onFindMoreLike={handleFindMoreLike}
+          onViewSelectedDetail={() => { setSelectedDetailIdx(comparisonIdx); setComparisonIdx(null); }}
+          onViewBenchmarkDetail={() => { setSelectedDetailIdx("benchmark"); setComparisonIdx(null); }}
         />
       )}
     </div>

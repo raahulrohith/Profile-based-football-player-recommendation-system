@@ -69,6 +69,14 @@ export const bootstrapData: AppBootstrap = {
     "Toulouse",
     "Vitesse",
   ],
+  leagues: [
+    "Bundesliga",
+    "Eredivisie",
+    "La Liga",
+    "Ligue 1",
+    "Premier League",
+    "Serie A",
+  ],
   positionProfiles: {
     Striker: ["Complete Striker", "Creative Forward", "Poacher", "Target Man"],
     Winger: ["Creative Winger", "Dribbler Winger", "Goal Scoring Winger", "Width Holder Winger"],
@@ -179,6 +187,9 @@ export const criteriaResultByProfile: Record<string, CriteriaResult> = {
       profile: "Attacking Midfielder",
       ageLimit: 24,
       teams: ["Vitesse"],
+      leagues: ["Eredivisie"],
+      playingStyles: [],
+      contractStatus: [],
     },
     results: [
       {
@@ -212,6 +223,9 @@ export const criteriaResultByProfile: Record<string, CriteriaResult> = {
       profile: "Complete Striker",
       ageLimit: 21,
       teams: ["Vitesse"],
+      leagues: ["Eredivisie"],
+      playingStyles: [],
+      contractStatus: [],
     },
     results: [
       {

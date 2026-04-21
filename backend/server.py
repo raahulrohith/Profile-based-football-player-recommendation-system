@@ -19,6 +19,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                     {
                         "players": self.repository.list_player_names(),
                         "teams": self.repository.list_teams(),
+                        "leagues": self.repository.list_leagues(),
                         "positionProfiles": self.repository.get_position_profiles(),
                     }
                 )
@@ -34,7 +35,19 @@ class ApiHandler(BaseHTTPRequestHandler):
                 profile = self._required_query_value(query, "profile")
                 age_limit = int(self._required_query_value(query, "age"))
                 teams = [team for team in query.get("team", []) if team]
-                self._respond(self.repository.get_criteria_results(profile, age_limit, teams or None))
+                leagues = [league for league in query.get("league", []) if league]
+                playing_styles = [style for style in query.get("playingStyle", []) if style]
+                contract_statuses = [status for status in query.get("contractStatus", []) if status]
+                self._respond(
+                    self.repository.get_criteria_results(
+                        profile,
+                        age_limit,
+                        teams or None,
+                        leagues or None,
+                        playing_styles or None,
+                        contract_statuses or None,
+                    )
+                )
                 return
 
             self._respond({"error": "Route not found"}, HTTPStatus.NOT_FOUND)

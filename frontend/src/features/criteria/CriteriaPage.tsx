@@ -44,6 +44,7 @@ export function CriteriaPage({ bootstrap }: CriteriaPageProps) {
   const [result, setResult] = useState<CriteriaResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [sortOrder, setSortOrder] = useState<string>("Relevance");
 
   const handleApply = async () => {
     setAppliedFilters(filters);
@@ -51,7 +52,14 @@ export function CriteriaPage({ bootstrap }: CriteriaPageProps) {
     const profile = filters.specificRoles[0] ?? (bootstrap.positionProfiles[filters.positionFamily]?.[0] ?? "");
     setLoading(true);
     try {
-      const data = await searchByCriteria(profile, filters.ageRange[1], filters.teams);
+      const data = await searchByCriteria(
+        profile,
+        filters.ageRange[1],
+        filters.teams,
+        filters.leagues,
+        filters.playingStyles,
+        filters.contractStatus,
+      );
       setResult(data);
     } finally {
       setLoading(false);
@@ -81,13 +89,24 @@ export function CriteriaPage({ bootstrap }: CriteriaPageProps) {
   if (appliedFilters.ageRange[0] !== 18 || appliedFilters.ageRange[1] !== 40)
     chips.push({ label: `Age: ${appliedFilters.ageRange[0]}–${appliedFilters.ageRange[1]}`, onRemove: () => removeChip("ageRange") });
   appliedFilters.leagues.forEach((l) => chips.push({ label: l, onRemove: () => removeChip("leagues", l) }));
+  appliedFilters.teams.forEach((team) => chips.push({ label: team, onRemove: () => removeChip("teams", team) }));
+  appliedFilters.playingStyles.forEach((style) => chips.push({ label: style, onRemove: () => removeChip("playingStyles", style) }));
+  appliedFilters.contractStatus.forEach((status) => chips.push({ label: status, onRemove: () => removeChip("contractStatus", status) }));
 
-  const selectedRec = selectedIdx !== null && result ? result.results[selectedIdx] : null;
+  const sortedResults = result ? [...result.results].sort((a, b) => {
+    if (sortOrder === "Age (Ascending)") return a.summary.age - b.summary.age;
+    if (sortOrder === "Age (Descending)") return b.summary.age - a.summary.age;
+    return 0; // Relevance = API order
+  }) : [];
+
+  const selectedRec = selectedIdx !== null ? sortedResults[selectedIdx] ?? null : null;
 
   return (
     <div className="min-h-screen pt-14 bg-pp-base">
       <FilterPanel
         filters={filters}
+        leagueOptions={bootstrap.leagues ?? []}
+        teamOptions={bootstrap.teams}
         positionProfiles={bootstrap.positionProfiles}
         onChange={setFilters}
         onApply={handleApply}
@@ -114,7 +133,11 @@ export function CriteriaPage({ bootstrap }: CriteriaPageProps) {
             </div>
             <div className="flex items-center gap-3">
               <label className="text-xs text-pp-text-tertiary">Sort by:</label>
-              <select className="px-3 py-1.5 bg-pp-card border border-pp-border rounded text-sm text-pp-text-primary focus:border-pp-accent focus:outline-none">
+              <select
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value)}
+                className="px-3 py-1.5 bg-pp-card border border-pp-border rounded text-sm text-pp-text-primary focus:border-pp-accent focus:outline-none"
+              >
                 <option>Relevance</option>
                 <option>Age (Ascending)</option>
                 <option>Age (Descending)</option>
@@ -131,7 +154,7 @@ export function CriteriaPage({ bootstrap }: CriteriaPageProps) {
           </div>
         ) : result ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {result.results.map((rec, idx) => (
+            {sortedResults.map((rec, idx) => (
               <PlayerCard
                 key={rec.summary.name}
                 name={rec.summary.name}
@@ -139,6 +162,8 @@ export function CriteriaPage({ bootstrap }: CriteriaPageProps) {
                 position={rec.summary.position}
                 age={rec.summary.age}
                 league={rec.summary.league}
+                nation={rec.summary.nation}
+                photoUrl={rec.summary.photoUrl}
                 styleTag={rec.summary.profile}
                 showCompareButton={false}
                 onClick={() => setSelectedIdx(idx)}
@@ -168,17 +193,19 @@ export function CriteriaPage({ bootstrap }: CriteriaPageProps) {
           league={selectedRec.summary.league}
           position={selectedRec.summary.position}
           age={selectedRec.summary.age}
+          nation={selectedRec.summary.nation}
           profile={selectedRec.summary.profile}
+          photoUrl={selectedRec.summary.photoUrl}
+          clubLogoUrl={selectedRec.summary.clubLogoUrl}
           radarData={soloToRadar(selectedRec.chart.metrics)}
           topStats={soloToStats(selectedRec.chart.metrics)}
-          careerHistory={[
-            { team: selectedRec.summary.team, years: "2021–Present", league: selectedRec.summary.league },
-            { team: "Previous Club", years: "2018–2021", league: "—" },
+          careerHistory={selectedRec.summary.careerHistory ?? [
+            { team: selectedRec.summary.team, startYear: 2021, endYear: null, league: selectedRec.summary.league },
           ]}
           similarPlayers={result?.results
             .filter((r) => r.summary.name !== selectedRec.summary.name)
             .slice(0, 4)
-            .map((r) => ({ name: r.summary.name, team: r.summary.team, position: r.summary.position, age: r.summary.age, league: r.summary.league, styleTag: r.summary.profile }))}
+            .map((r) => ({ name: r.summary.name, team: r.summary.team, position: r.summary.position, age: r.summary.age, league: r.summary.league, nation: r.summary.nation, styleTag: r.summary.profile, photoUrl: r.summary.photoUrl }))}
           onClose={() => setSelectedIdx(null)}
         />
       )}

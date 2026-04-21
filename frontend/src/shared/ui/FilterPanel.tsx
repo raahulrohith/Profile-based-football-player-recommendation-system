@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import * as Slider from "@radix-ui/react-slider";
 
@@ -14,17 +14,26 @@ export interface FilterState {
 
 interface FilterPanelProps {
   filters: FilterState;
+  leagueOptions?: string[];
+  teamOptions?: string[];
   positionProfiles: Record<string, string[]>;
   onChange: (filters: FilterState) => void;
   onApply: () => void;
   onReset: () => void;
 }
 
-const leagueOptions = [
-  "Premier League", "La Liga", "Bundesliga", "Serie A", "Ligue 1", "Eredivisie", "Liga Portugal",
+const DEFAULT_LEAGUE_OPTIONS = [
+  "Premier League",
+  "La Liga",
+  "Bundesliga",
+  "Serie A",
+  "Ligue 1",
+  "Eredivisie",
+  "Liga Portugal",
 ];
 const playingStyles = ["Attacking", "Defensive", "Balanced", "Creative", "Physical", "Technical"];
 const contractStatuses = ["Final Year", "2-3 Years", "4+ Years"];
+const BIG_FIVE_LEAGUES = ["Premier League", "La Liga", "Bundesliga", "Serie A", "Ligue 1"];
 
 function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
   return (
@@ -45,9 +54,19 @@ function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: ()
   );
 }
 
-export function FilterPanel({ filters, positionProfiles, onChange, onApply, onReset }: FilterPanelProps) {
+export function FilterPanel({
+  filters,
+  leagueOptions = [],
+  teamOptions = [],
+  positionProfiles,
+  onChange,
+  onApply,
+  onReset,
+}: FilterPanelProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [teamQuery, setTeamQuery] = useState("");
   const positionFamilies = Object.keys(positionProfiles);
+  const resolvedLeagueOptions = leagueOptions.length > 0 ? leagueOptions : DEFAULT_LEAGUE_OPTIONS;
 
   const update = (key: keyof FilterState, value: unknown) => onChange({ ...filters, [key]: value });
 
@@ -58,6 +77,13 @@ export function FilterPanel({ filters, positionProfiles, onChange, onApply, onRe
   };
 
   const roles = filters.positionFamily ? (positionProfiles[filters.positionFamily] ?? []) : [];
+  const filteredTeams = useMemo(() => {
+    const query = teamQuery.trim().toLowerCase();
+    return teamOptions
+      .filter((team) => !filters.teams.includes(team))
+      .filter((team) => !query || team.toLowerCase().includes(query))
+      .slice(0, 8);
+  }, [filters.teams, teamOptions, teamQuery]);
 
   return (
     <div className="w-[280px] h-screen fixed left-0 top-14 bg-pp-base border-r border-pp-border overflow-y-auto pb-6">
@@ -137,7 +163,7 @@ export function FilterPanel({ filters, positionProfiles, onChange, onApply, onRe
         <div>
           <h4 className="text-xs font-semibold uppercase text-pp-text-secondary mb-3">Leagues</h4>
           <div className="space-y-2">
-            {leagueOptions.map((league) => (
+            {resolvedLeagueOptions.map((league) => (
               <Checkbox
                 key={league}
                 checked={filters.leagues.includes(league)}
@@ -147,10 +173,54 @@ export function FilterPanel({ filters, positionProfiles, onChange, onApply, onRe
             ))}
           </div>
           <div className="flex gap-3 mt-3">
-            <button onClick={() => update("leagues", leagueOptions)} className="text-xs text-pp-accent hover:underline">All</button>
+            <button onClick={() => update("leagues", resolvedLeagueOptions)} className="text-xs text-pp-accent hover:underline">All</button>
             <span className="text-pp-border">|</span>
-            <button onClick={() => update("leagues", leagueOptions.slice(0, 5))} className="text-xs text-pp-accent hover:underline">Big 5</button>
+            <button
+              onClick={() => update("leagues", resolvedLeagueOptions.filter((league) => BIG_FIVE_LEAGUES.includes(league)))}
+              className="text-xs text-pp-accent hover:underline"
+            >
+              Big 5
+            </button>
           </div>
+        </div>
+
+        {/* Teams */}
+        <div>
+          <h4 className="text-xs font-semibold uppercase text-pp-text-secondary mb-3">Teams</h4>
+          <input
+            value={teamQuery}
+            onChange={(e) => setTeamQuery(e.target.value)}
+            placeholder="Search teams..."
+            className="w-full h-10 px-3 bg-pp-card border border-pp-border rounded-md text-sm text-pp-text-primary placeholder:text-pp-text-tertiary focus:border-pp-accent focus:outline-none"
+          />
+          {filters.teams.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              {filters.teams.map((team) => (
+                <button
+                  key={team}
+                  onClick={() => toggleArray("teams", team)}
+                  className="px-2.5 py-1 bg-pp-accent/10 border border-pp-accent/30 rounded text-xs text-pp-accent hover:bg-pp-accent/15 transition-colors"
+                >
+                  {team} ×
+                </button>
+              ))}
+            </div>
+          )}
+          {filteredTeams.length > 0 && (
+            <div className="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
+              {filteredTeams.map((team) => (
+                <Checkbox
+                  key={team}
+                  checked={filters.teams.includes(team)}
+                  onChange={() => toggleArray("teams", team)}
+                  label={team}
+                />
+              ))}
+            </div>
+          )}
+          {teamOptions.length === 0 && (
+            <p className="mt-3 text-xs text-pp-text-tertiary">Team list unavailable until bootstrap data loads.</p>
+          )}
         </div>
 
         {/* Advanced */}

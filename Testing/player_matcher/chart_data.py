@@ -65,11 +65,15 @@ def get_player_stat_axes(dataframe, player_name):
         maximum = round(float(stat_values.quantile(0.95)), 2)
         if maximum <= minimum:
             maximum = round(float(stat_values.max()), 2) + 0.01
+        position_average = round(float(stat_values.mean()), 2)
+        player_value = round(float(player_row[stat_name]), 2)
 
         metrics.append(
             {
                 "label": stat_name,
-                "value": round(float(player_row[stat_name]), 2),
+                "value": player_value,
+                "positionAverage": position_average,
+                "vsAverage": round(player_value - position_average, 2),
                 "min": minimum,
                 "max": maximum,
             }
@@ -85,15 +89,19 @@ def get_player_stat_axes(dataframe, player_name):
 def get_comparison_stat_axes(dataframe, reference_player, comparison_player):
     reference_chart = get_player_stat_axes(dataframe, reference_player)
     comparison_chart = get_player_stat_axes(dataframe, comparison_player)
-    comparison_metrics = {metric["label"]: metric["value"] for metric in comparison_chart["metrics"]}
+    comparison_metrics = {metric["label"]: metric for metric in comparison_chart["metrics"]}
 
     metrics = []
     for metric in reference_chart["metrics"]:
+        comparison_metric = comparison_metrics[metric["label"]]
         metrics.append(
             {
                 "label": metric["label"],
                 "reference": metric["value"],
-                "comparison": comparison_metrics[metric["label"]],
+                "comparison": comparison_metric["value"],
+                "positionAverage": metric["positionAverage"],
+                "referenceVsAverage": metric["vsAverage"],
+                "comparisonVsAverage": comparison_metric["vsAverage"],
                 "min": metric["min"],
                 "max": metric["max"],
             }

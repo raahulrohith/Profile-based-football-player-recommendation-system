@@ -29,24 +29,72 @@ class PlayerMatcherService:
             self._all_data = self.stats_data.copy()
         return self._all_data
 
-    def top_ten(self, player_with_squad):
+    def top_matches(self, player_with_squad, limit=10):
         player_profile = self.all_data.loc[self.all_data["Player + Squad"] == player_with_squad, "Profile"].iloc[0]
         same_profile = self.all_data[self.all_data["Profile"] == player_profile].reset_index(drop=True)
         numeric_features = same_profile.select_dtypes(include=["number"]).fillna(0)
         player_index = same_profile[same_profile["Player + Squad"] == player_with_squad].index[0]
-        reference_vector = numeric_features.iloc[player_index].to_numpy(dtype=float)
-        deltas = numeric_features.to_numpy(dtype=float) - reference_vector
-        distances = np.linalg.norm(deltas, axis=1)
-        closest_indices = distances.argsort()[1:11]
-        return same_profile.iloc[closest_indices]["Player + Squad"].tolist()
 
-    def recommend_players_by_criteria(self, profile_type, age_limit, teams=None, num_players=10):
+        feature_matrix = numeric_features.to_numpy(dtype=float)
+        reference_vector = feature_matrix[player_index]
+        reference_norm = np.linalg.norm(reference_vector)
+        feature_norms = np.linalg.norm(feature_matrix, axis=1)
+        denominators = feature_norms * reference_norm
+        similarities = np.divide(
+            feature_matrix @ reference_vector,
+            denominators,
+            out=np.zeros(len(feature_matrix), dtype=float),
+            where=denominators > 0,
+        )
+
+        ranked = same_profile.copy()
+        ranked["Similarity"] = similarities
+        ranked = ranked.drop(index=player_index)
+        ranked = ranked.sort_values(by=["Similarity", "Player + Squad"], ascending=[False, True]).head(limit)
+
+        return [
+            {
+                "player": row["Player + Squad"],
+                "similarityScore": int(round(max(0.0, min(1.0, float(row["Similarity"]))) * 100)),
+            }
+            for _, row in ranked.iterrows()
+        ]
+
+    def top_ten(self, player_with_squad):
+        return [match["player"] for match in self.top_matches(player_with_squad, limit=10)]
+
+    def recommend_players_by_criteria(
+        self,
+        profile_type,
+        age_limit,
+        teams=None,
+        leagues=None,
+        playing_styles=None,
+        contract_statuses=None,
+        num_players=10,
+    ):
         eligible_players = self.all_data[
             (self.all_data["Profile"] == profile_type) & (self.all_data["Age"] <= age_limit)
         ].copy()
 
         if teams:
             eligible_players = eligible_players[eligible_players["Squad"].isin(teams)].copy()
+
+        if leagues:
+            eligible_players = eligible_players[eligible_players["League"].isin(leagues)].copy()
+
+        if playing_styles:
+            eligible_players = eligible_players[
+                eligible_players["Profile"].apply(
+                    lambda profile: _matches_any_playing_style(str(profile), playing_styles)
+                )
+            ].copy()
+
+        if contract_statuses:
+            contract_years = _get_contract_years_series(eligible_players)
+            if contract_years is not None and contract_years.notna().any():
+                mask = contract_years.apply(lambda years: _matches_any_contract_status(years, contract_statuses))
+                eligible_players = eligible_players.loc[mask].copy()
 
         if eligible_players.empty:
             return []
@@ -61,3 +109,43 @@ class PlayerMatcherService:
 @lru_cache(maxsize=1)
 def get_default_service():
     return PlayerMatcherService()
+
+
+PLAYING_STYLE_KEYWORDS = {
+    "Attacking": ("attacking", "goal scoring", "poacher", "creative forward", "wingback"),
+    "Defensive": ("defensive", "ball winning", "tackling", "sweeper", "cover"),
+    "Balanced": ("balanced", "box to box", "complete"),
+    "Creative": ("creative", "ball-playing", "inverted"),
+    "Physical": ("aerial", "target", "ball winning", "complete"),
+    "Technical": ("dribbler", "creative", "ball-playing", "inverted"),
+}
+
+
+def _matches_any_playing_style(profile: str, playing_styles: list[str]) -> bool:
+    profile_lower = profile.strip().lower()
+    for playing_style in playing_styles:
+        keywords = PLAYING_STYLE_KEYWORDS.get(playing_style)
+        if keywords and any(keyword in profile_lower for keyword in keywords):
+            return True
+    return False
+
+
+def _get_contract_years_series(dataframe: pd.DataFrame) -> pd.Series | None:
+    for column_name in ("Contract Expiry", "contractYears"):
+        if column_name in dataframe.columns:
+            return pd.to_numeric(dataframe[column_name], errors="coerce")
+    return None
+
+
+def _matches_any_contract_status(years: float, contract_statuses: list[str]) -> bool:
+    if pd.isna(years):
+        return False
+
+    for contract_status in contract_statuses:
+        if contract_status == "Final Year" and years <= 1:
+            return True
+        if contract_status == "2-3 Years" and 2 <= years <= 3:
+            return True
+        if contract_status == "4+ Years" and years >= 4:
+            return True
+    return False
